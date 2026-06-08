@@ -1,87 +1,84 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Net;
-using System.Text;
-using System.Threading.Tasks;
-
 using HtmlAgilityPack;
 
-namespace CES_WebCrawler
+namespace CES_WebCrawler;
+
+internal static class PlantPageScraper
 {
-    internal static class PlantPageScraper
+    public static PlantPage Scrape(string url)
     {
-        public static PlantPage Scrape(string url)
+        HtmlDocument page = new HtmlWeb().Load(url);
+        HtmlNode bricksNode = GetBricksNode(page);
+
+        var pp = new PlantPage
         {
-            Console.WriteLine("Loading page: " + url);
-            HtmlDocument page = GetPage(url);
-            Console.WriteLine("Parsing plant detail boxes...");
-            HtmlNode bricksnode = GetBricksNode(page);
-            PlantPage pp = new PlantPage();
-            pp.PlantName = url.TrimEnd('/').Split("/").Last<string>();
-            pp.SourceURL = new Uri(url);
-            foreach (KeyValuePair<string, Dictionary<string, List<string>>> brick in GetBricks(bricksnode))
+            PlantName = url.TrimEnd('/').Split('/').Last(),
+            SourceURL = new Uri(url)
+        };
+
+        foreach (var (categoryName, entries) in GetBricks(bricksNode))
+        {
+            var pdc = new PlantDetailCategory { CategoryName = categoryName };
+            foreach (var (attrName, values) in entries)
             {
-                PlantDetailCategory pdc = new PlantDetailCategory();
-                pdc.CategoryName = brick.Key;
-                foreach (KeyValuePair<string, List<string>> brickEntry in brick.Value)
+                pdc.CategoryEntries.Add(new PlantDetailEntry
                 {
-                    PlantDetailEntry pde = new PlantDetailEntry();
-                    pde.AttributeName = brickEntry.Key;
-                    pde.AttributeValues = brickEntry.Value;
-                    pdc.CategoryEntries.Add(pde);
-                }
-                pp.PlantDetails.Add(pdc);
+                    AttributeName = attrName,
+                    AttributeValues = values
+                });
             }
-            Console.WriteLine($"Details loaded for \'{pp.PlantName}\'");
-            return pp;
+            pp.PlantDetails.Add(pdc);
         }
 
-        private static HtmlDocument GetPage(string url)
+        return pp;
+    }
+
+    private static HtmlNode GetBricksNode(HtmlDocument doc)
+    {
+        var divs = doc.DocumentNode.SelectNodes("//div");
+        HtmlNode? bricksNode = divs?.FirstOrDefault(x => x.HasClass("bricks"));
+        if (bricksNode == null)
+            throw new InvalidOperationException(
+                "No 'bricks' container found on this page. The URL may not be a valid CES plant page.");
+        return bricksNode;
+    }
+
+    private static Dictionary<string, Dictionary<string, List<string>>> GetBricks(HtmlNode bricksNode)
+    {
+        var result = new Dictionary<string, Dictionary<string, List<string>>>();
+
+        foreach (HtmlNode brickNode in bricksNode.ChildNodes.Where(x => x.Name == "ul"))
         {
-            return new HtmlWeb().Load(url);
+            HtmlNode? li = brickNode.ChildNodes.FirstOrDefault(x => x.Name == "li");
+            HtmlNode? dl = li?.ChildNodes.FirstOrDefault(x => x.Name == "dl");
+            if (dl == null) continue;
+
+            string categoryName = "";
+            string currentEntry = "";
+            var entries = new Dictionary<string, List<string>>();
+
+            foreach (HtmlNode node in dl.ChildNodes)
+            {
+                switch (node.Name)
+                {
+                    case "span":
+                        categoryName = Helpers.CleanupString(node.InnerText);
+                        break;
+                    case "dt":
+                        currentEntry = Helpers.CleanupString(node.InnerText);
+                        if (!entries.ContainsKey(currentEntry))
+                            entries[currentEntry] = new List<string>();
+                        break;
+                    case "dd":
+                        if (!string.IsNullOrEmpty(currentEntry))
+                            entries[currentEntry].Add(Helpers.CleanupString(node.InnerText));
+                        break;
+                }
+            }
+
+            if (!result.ContainsKey(categoryName))
+                result[categoryName] = entries;
         }
 
-        private static HtmlNode GetBricksNode(HtmlDocument doc)
-        {
-            HtmlNode bricksNode = doc.DocumentNode.SelectNodes("//div").Where(new Func<HtmlNode, bool>(x => x.HasClass("bricks"))).First();
-            if (bricksNode == null)
-                throw new Exception("no bricks node found on page");
-            return bricksNode;
-        }
-        
-        private static Dictionary<string, Dictionary<string, List<string>>> GetBricks(HtmlNode bricksNode)
-        {
-            Dictionary<string, Dictionary<string, List<string>>> brickInfoCollection = new Dictionary<string, Dictionary<string, List<string>>>();
-            foreach (HtmlNode brickNode in bricksNode.ChildNodes.Where(new Func<HtmlNode, bool>(x => x.Name == "ul")))
-            {
-                HtmlNode dl = brickNode.ChildNodes.
-                    Where(new Func<HtmlNode, bool>(x => x.Name == "li")).
-                    Single<HtmlNode>().ChildNodes.
-                    Where(new Func<HtmlNode, bool>(x => x.Name == "dl")).
-                    Single<HtmlNode>();
-                string attCategoryName = "";
-                string currAttEntryName = "";
-                Dictionary<string, List<string>> attEntries = new Dictionary<string, List<string>>();
-                foreach (HtmlNode hn in dl.ChildNodes)
-                {
-                    switch (hn.Name)
-                    {
-                        case ("dt"):
-                            currAttEntryName = Helpers.CleanupString(hn.InnerText);
-                            if (!attEntries.ContainsKey(currAttEntryName)) attEntries.Add(currAttEntryName, new List<string>());
-                            break;
-                        case ("dd"):
-                            attEntries[currAttEntryName].Add(Helpers.CleanupString(hn.InnerText));
-                            break;
-                        case ("span"):
-                            attCategoryName = Helpers.CleanupString(hn.InnerText);
-                            break;
-                    }
-                }
-                brickInfoCollection.Add(attCategoryName, attEntries);
-            }
-            return brickInfoCollection;
-        }
+        return result;
     }
 }

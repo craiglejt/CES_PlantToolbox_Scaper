@@ -36,7 +36,8 @@ namespace CES_WebCrawler
         public ExcelPlantList(ref ExcelPackage excelPackage, string listFilePath)
         {
             ep = excelPackage;
-            ep.Load(new FileStream(listFilePath, FileMode.Open, FileAccess.ReadWrite));
+            using (var fs = new FileStream(listFilePath, FileMode.Open, FileAccess.Read))
+                ep.Load(fs);
             PlantPages = new List<string>();
             ExcelWorksheet ews = ep.Workbook.Worksheets["Plant Page List"];
             ExcelRange er = ews.Cells[ews.FirstValueCell.Start.Row, ews.FirstValueCell.Start.Column, ews.LastValueCell.End.Row, ews.LastValueCell.End.Column];

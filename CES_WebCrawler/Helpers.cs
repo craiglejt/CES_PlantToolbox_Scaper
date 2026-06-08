@@ -1,21 +1,9 @@
-﻿using HtmlAgilityPack;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using System.Net;
 
-namespace CES_WebCrawler
+namespace CES_WebCrawler;
+
+internal static class Helpers
 {
-    internal static class Helpers
-    {
-
-        public static string CleanupString(string str)
-        {
-            str = str.Replace("&lt;", "<");
-
-            return str.Trim();
-        }
-
-    }
+    public static string CleanupString(string str) =>
+        WebUtility.HtmlDecode(str).Trim();
 }
